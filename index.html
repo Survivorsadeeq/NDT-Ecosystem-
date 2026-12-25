@@ -3,17 +3,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NDT ECO Manager</title>
 <style>
-:root{--bg:#f5f8f6;--card:#fff;--ink:#10241c;--line:#cfdcd5;--brand:#0b5d46;--on:#fff;color-scheme:light}
-@media(prefers-color-scheme:dark){:root{--bg:#0c1a15;--card:#13261f;--ink:#e8f2ed;--line:#294237;--brand:#5fc7a0;--on:#06140f;color-scheme:dark}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
-main{max-width:640px;margin:auto;padding:20px 16px}h1{margin:0 0 12px;border-bottom:5px solid #e3a81c}
-button,input,select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-button{cursor:pointer}form{display:grid;gap:8px;margin:12px 0}form button{background:var(--brand);color:var(--on)}
-nav{display:flex;gap:4px;flex-wrap:wrap}[aria-pressed=true]{background:var(--brand);color:var(--on)}
-.row{display:flex;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.row div{flex:1;min-width:0;overflow-wrap:anywhere}small{display:block;opacity:.7}
-[hidden]{display:none!important}
-</style></head><body><main>
-<h1>NDT ECO</h1><p id="msg" role="status"></p>
+:root{--bg:#eef4f1;--card:#fff;--ink:#10241c;--mut:#5a7065;--line:#d5e2db;--brand:#0b5d46;--on:#fff;--gold:#e3a81c;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0a1612;--card:#12241d;--ink:#e8f2ed;--mut:#9db5a9;--line:#264036;--brand:#5fc7a0;--on:#06140f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+header{background:linear-gradient(135deg,#0b5d46,#083b2d);color:#fff;border-bottom:4px solid var(--gold);padding:28px 20px}
+header div{max-width:640px;margin:auto}h1{margin:0;font-size:1.8rem}header p{margin:4px 0 0;opacity:.85}
+main{max-width:640px;margin:auto;padding:16px}
+button,input,select{font:inherit;min-height:46px;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);max-width:100%}
+input,form select{width:100%}button{cursor:pointer;font-weight:600}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+form{display:grid;gap:10px;margin:0 0 16px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px}form:empty{display:none}
+form button,[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:16px}nav button{padding:8px 2px;font-size:.9rem}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:10px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:12px;font-weight:600}
+.row div{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}small{display:block;color:var(--mut);font-weight:400}
+#msg{color:#c0392b;font-weight:600}#msg:empty{display:none}#out{width:100%}[hidden]{display:none!important}
+</style></head><body><header><div><h1>NDT ECO</h1><p>Ecosystem management</p></div></header>
+<main>
+<p id="msg" role="status"></p>
 <form id="login"><input name="email" type="email" placeholder="Email" required autocomplete="username"><input name="password" type="password" placeholder="Password" required autocomplete="current-password"><button>Sign in</button></form>
 <section id="app" hidden><nav id="nav"></nav><form id="add"></form><div id="list"></div><p><button id="out">Sign out</button></p></section>
 </main>
