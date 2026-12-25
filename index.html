@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDT ECO Manager</title>
+<style>
+:root{--bg:#f5f8f6;--card:#fff;--ink:#10241c;--line:#cfdcd5;--brand:#0b5d46;--on:#fff;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0c1a15;--card:#13261f;--ink:#e8f2ed;--line:#294237;--brand:#5fc7a0;--on:#06140f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px}h1{margin:0 0 12px;border-bottom:5px solid #e3a81c}
+button,input,select{font:inherit;padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{cursor:pointer}form{display:grid;gap:8px;margin:12px 0}form button{background:var(--brand);color:var(--on)}
+nav{display:flex;gap:4px;flex-wrap:wrap}[aria-pressed=true]{background:var(--brand);color:var(--on)}
+.row{display:flex;gap:8px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.row div{flex:1;min-width:0;overflow-wrap:anywhere}small{display:block;opacity:.7}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>NDT ECO</h1><p id="msg" role="status"></p>
+<form id="login"><input name="email" type="email" placeholder="Email" required autocomplete="username"><input name="password" type="password" placeholder="Password" required autocomplete="current-password"><button>Sign in</button></form>
+<section id="app" hidden><nav id="nav"></nav><form id="add"></form><div id="list"></div><p><button id="out">Sign out</button></p></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const sb=supabase.createClient('https://xugdyvnoxlkabyusulyu.supabase.co','sb_publishable_7iL0-1MUeHAE8Kxkiqyufg_pJPR5ylq');
+const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t||'';
+const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+const depts=['Founder / CEO','Executive Management','Education and Training','Technology and Software','Research and Innovation','Finance and Administration','Marketing and Communications','Partnerships and Business'];
+let me=null,members=[],tab='Tasks';
+function input(name,label,type,options){
+ const i=el(options?'select':'input');i.name=name;i.setAttribute('aria-label',label);
+ if(options)options.forEach(([v,t])=>{const o=el('option',t);o.value=v;i.append(o)});else{i.placeholder=label;i.type=type||'text';i.required=type!=='date'}
+ return i;
+}
+async function save(query){const{error}=await query;say(error&&error.message);await render();return !error}
+function row(title,sub,table,item,states){
+ const r=el('div'),d=el('div',title);r.className='row';d.append(el('small',sub));r.append(d);
+ if(states){const s=input('status','Status',null,states.map(x=>[x,x]));s.value=item.status;s.onchange=()=>save(sb.from(table).update({status:s.value}).eq('id',item.id).select().single());r.append(s)}
+ $('list').append(r);
+}
+async function render(){
+ const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions'}[tab],asked=tab;
+ const[m,q]=await Promise.all([sb.from('eco_members').select('*').order('full_name'),sb.from(table).select('*')]);
+ if(asked!==tab)return;
+ if(m.error||q.error)return say((m.error||q.error).message);
+ members=m.data;const admin=me.role==='admin';
+ [...$('nav').children].forEach(b=>b.setAttribute('aria-pressed',b.textContent===tab));
+ const f=$('add');f.replaceChildren();$('list').replaceChildren();
+ if(admin&&tab==='Tasks')f.append(input('title','New task'),input('assigned_to','Assign to',null,members.filter(x=>x.active).map(x=>[x.id,x.full_name])),input('due_date','Due date','date'),el('button','Add task'));
+ if(admin&&tab==='Team')f.append(input('p_email','Email of a user already in Supabase','email'),input('p_name','Full name'),input('p_department','Department',null,depts.map(x=>[x,x])),el('button','Add or update member'));
+ for(const x of q.data){
+  if(tab==='Tasks')row(x.title,(members.find(p=>p.id===x.assigned_to)?.full_name||'Unassigned')+(x.due_date?', due '+x.due_date:''),table,x,admin||x.assigned_to===me.id?['To do','Doing','Done']:null);
+  else if(tab==='Team')row(x.full_name,x.department+', '+x.role);
+  else if(tab==='KPIs')row(x.area,x.indicators+(admin?'':' ('+x.status+')'),table,x,admin?['Not measured','On track','At risk','Met']:null);
+  else row(x.name,x.purpose);
+ }
+ if(!q.data.length)row('Nothing here yet','');
+}
+async function start(){
+ const{data:{session}}=await sb.auth.getSession();
+ $('login').hidden=!!session;$('app').hidden=true;
+ if(!session)return;
+ const{data,error}=await sb.from('eco_members').select('*').eq('id',session.user.id).maybeSingle();
+ if(error)return say(error.message);
+ if(!data||!data.active){await sb.auth.signOut();$('login').hidden=false;return say('This account is not an approved NDT ECO member.')}
+ me=data;say('');$('app').hidden=false;render();
+}
+for(const t of ['Tasks','Team','KPIs','Divisions']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
+$('login').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));if(error)return say(error.message);e.target.reset();start()};
+$('add').onsubmit=async e=>{
+ e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
+ if(tab==='Tasks'){v.due_date=v.due_date||null;await save(sb.from('eco_tasks').insert(v))}
+ else await save(sb.rpc('eco_add_member',v));
+};
+$('out').onclick=async()=>{await sb.auth.signOut();say('');start()};
+start();
+</script></body></html>
