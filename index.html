@@ -13,15 +13,15 @@ button,input,select{font:inherit;min-height:46px;padding:10px 14px;border-radius
 input,form select{width:100%}button{cursor:pointer;font-weight:600}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 form{display:grid;gap:10px;margin:0 0 16px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px}form:empty{display:none}
 form button,[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on)}
-nav{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:16px}nav button{padding:8px 2px;font-size:.9rem}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:16px}nav button{padding:8px 2px;font-size:.9rem}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:10px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:12px;font-weight:600}
 .row div{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}small{display:block;color:var(--mut);font-weight:400}
 #msg{color:#c0392b;font-weight:600}#msg:empty{display:none}#out{width:100%}[hidden]{display:none!important}
-</style></head><body><header><div><h1>NDT ECO</h1><p>Ecosystem management</p></div></header>
+</style></head><body><header><div><img src="logo.png" alt="NDT ECO logo" onerror="this.remove()" style="display:block;height:72px;max-width:100%;margin-bottom:8px;border-radius:12px;background:#fff"><h1>NDT ECO</h1><p>Ecosystem management</p></div></header>
 <main>
 <p id="msg" role="status"></p>
 <form id="login"><input name="email" type="email" placeholder="Email" required autocomplete="username"><input name="password" type="password" placeholder="Password" required autocomplete="current-password"><button>Sign in</button></form>
-<section id="app" hidden><nav id="nav"></nav><form id="add"></form><div id="list"></div><p><button id="out">Sign out</button></p></section>
+<section id="app" hidden><nav id="nav"></nav><form id="add"></form><div id="list"></div><form id="pw"><input name="password" type="password" placeholder="New password (8+ characters)" aria-label="New password" minlength="8" required autocomplete="new-password"><input name="again" type="password" placeholder="Repeat new password" aria-label="Repeat new password" minlength="8" required autocomplete="new-password"><button>Change password</button></form><p><button id="out">Sign out</button></p></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
@@ -42,7 +42,7 @@ function row(title,sub,table,item,states){
  $('list').append(r);
 }
 async function render(){
- const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions'}[tab],asked=tab;
+ const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions',Records:'eco_staff_records'}[tab],asked=tab;
  const[m,q]=await Promise.all([sb.from('eco_members').select('*').order('full_name'),sb.from(table).select('*')]);
  if(asked!==tab)return;
  if(m.error||q.error)return say((m.error||q.error).message);
@@ -51,9 +51,31 @@ async function render(){
  const f=$('add');f.replaceChildren();$('list').replaceChildren();
  if(admin&&tab==='Tasks')f.append(input('title','New task'),input('assigned_to','Assign to',null,members.filter(x=>x.active).map(x=>[x.id,x.full_name])),input('due_date','Due date','date'),el('button','Add task'));
  if(admin&&tab==='Team')f.append(input('p_email','Email of a user already in Supabase','email'),input('p_name','Full name'),input('p_department','Department',null,depts.map(x=>[x,x])),el('button','Add or update member'));
+ if(tab==='Records'){
+  const cols=[['staff_no','Staff ID'],['email','Email','email'],['phone','Phone','tel'],['address','Address'],['staff_rank','Rank'],['job_title','Position'],['employment_type','Employment type',null,['','Full-time','Part-time','Contract','Volunteer','Intern']],['start_date','Start date','date'],['annual_salary','Salary per annum (NGN)','number'],['emergency_contact','Emergency contact']];
+  const name=id=>members.find(m=>m.id===id)?.full_name||'';
+  if(admin){
+   const who=input('member_id','Member',null,[['','Choose a member'],...members.map(m=>[m.id,m.full_name])]);who.required=true;
+   const fields=cols.map(([k,l,type,o])=>{const i=input(k,l,type,o&&o.map(v=>[v,v||'Employment type']));i.required=false;if(type==='number'){i.min=0;i.step='0.01'}return i});
+   who.onchange=()=>{const r=q.data.find(x=>x.member_id===who.value)||{};fields.forEach(i=>i.value=r[i.name]??'')};
+   const start=el('label','Start date');start.append(fields[7]);
+   f.append(who,...fields.map((i,n)=>n===7?start:i),el('button','Save record'));
+  }
+  const wrap=el('div'),t=el('table');wrap.style.overflowX='auto';t.style.cssText='border-collapse:collapse;background:var(--card);font-size:.85rem;white-space:nowrap';
+  const line=(tag,cells)=>{const tr=el('tr');cells.forEach(c=>{const d=el(tag,String(c??''));d.style.cssText='border:1px solid var(--line);padding:8px;text-align:left';tr.append(d)});t.append(tr)};
+  line('th',['Name',...cols.map(c=>c[1])]);
+  q.data.forEach(r=>line('td',[name(r.member_id),...cols.map(([k])=>k==='annual_salary'&&r[k]!=null?Number(r[k]).toLocaleString():r[k])]));
+  wrap.append(t);$('list').append(wrap);return;
+ }
+ if(tab==='Team'){
+  const t=el('table');t.style.cssText='width:100%;border-collapse:collapse;background:var(--card);font-size:.9rem';
+  const line=(tag,cells)=>{const tr=el('tr');cells.forEach(c=>{const d=el(tag,c);d.style.cssText='border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top;overflow-wrap:anywhere';tr.append(d)});t.append(tr)};
+  line('th',['Name','Position','Rank']);
+  [...members].sort((a,b)=>(a.role!=='admin')-(b.role!=='admin')).forEach(x=>line('td',[x.full_name,x.department,x.role==='admin'?'Admin':'Staff']));
+  $('list').append(t);return;
+ }
  for(const x of q.data){
   if(tab==='Tasks')row(x.title,(members.find(p=>p.id===x.assigned_to)?.full_name||'Unassigned')+(x.due_date?', due '+x.due_date:''),table,x,admin||x.assigned_to===me.id?['To do','Doing','Done']:null);
-  else if(tab==='Team')row(x.full_name,x.department+', '+x.role);
   else if(tab==='KPIs')row(x.area,x.indicators+(admin?'':' ('+x.status+')'),table,x,admin?['Not measured','On track','At risk','Met']:null);
   else row(x.name,x.purpose);
  }
@@ -68,12 +90,23 @@ async function start(){
  if(!data||!data.active){await sb.auth.signOut();$('login').hidden=false;return say('This account is not an approved NDT ECO member.')}
  me=data;say('');$('app').hidden=false;render();
 }
-for(const t of ['Tasks','Team','KPIs','Divisions']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
+for(const t of ['Tasks','Team','Records','KPIs','Divisions']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
 $('login').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));if(error)return say(error.message);e.target.reset();start()};
 $('add').onsubmit=async e=>{
  e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
  if(tab==='Tasks'){v.due_date=v.due_date||null;await save(sb.from('eco_tasks').insert(v))}
+ else if(tab==='Records'){
+  for(const k in v)if(v[k]==='')v[k]=null;
+  await save(sb.from('eco_staff_records').upsert(v));
+ }
  else await save(sb.rpc('eco_add_member',v));
+};
+$('pw').onsubmit=async e=>{
+ e.preventDefault();const f=e.target,{password,again}=Object.fromEntries(new FormData(f));
+ if(password!==again)return alert('The passwords do not match.');
+ const{error}=await sb.auth.updateUser({password});
+ if(error)return alert(error.message);
+ f.reset();alert('Password changed.');
 };
 $('out').onclick=async()=>{await sb.auth.signOut();say('');start()};
 start();
