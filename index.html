@@ -107,7 +107,7 @@ async function render(){
   f.append(who,text,el('button','Send SMS'));return;
  }
  if(tab==='Payroll'){
-  const bank=await sb.from('eco_bank').select('*');if(asked!==tab)return;
+  const bank=await sb.from('eco_bank').select('*'),staff=await sb.from('eco_staff_records').select('*');if(asked!==tab)return;
   if(bank.error)return say(bank.error.message);
   const name=id=>members.find(x=>x.id===id)?.full_name||'';
   if(admin){
@@ -131,19 +131,32 @@ async function render(){
    row(name(p.member_id)+', '+p.pay_month.slice(0,7),'Gross '+naira(p.gross)+' · Loan '+naira(p.loan_deduction)+' · Net '+naira(p.net)+' · '+acct);
    const r=$('list').lastChild,badge=el('b',p.status),slip=el('button','PDF payslip');
    badge.style.color={Draft:'#b7791f',Approved:'#2b6cb0',Paid:'#2f855a'}[p.status];
+   const no='NDT-PS-'+p.pay_month.slice(0,7).replace('-','')+'-'+String(p.id).padStart(4,'0');
+   r.querySelector('small').append(' · '+no+' · Code '+p.verify_code);
    slip.onclick=()=>{
     if(!window.jspdf)return say('PDF tool did not load. Check your connection and refresh.');
-    const d=new window.jspdf.jsPDF(),m=v=>naira(v).replace('₦','NGN ');
-    d.setFontSize(18);d.text('NDT ECO Payslip',20,20);d.setFontSize(12);
-    [name(p.member_id),'Month: '+p.pay_month.slice(0,7),'Gross pay: '+m(p.gross),'Loan deduction: '+m(p.loan_deduction),'Net pay: '+m(p.net),'Status: '+p.status+(p.paid_at?' on '+new Date(p.paid_at).toLocaleDateString('en-GB'):''),'Account: '+acct.replaceAll('•','*')].forEach((t,i)=>d.text(t,20,36+i*9));
-    d.save('payslip-'+p.pay_month.slice(0,7)+'-'+name(p.member_id).replace(/\s+/g,'-')+'.pdf')};
+    const d=new window.jspdf.jsPDF(),m=v=>naira(v).replace('₦',''),rec=staff.data.find(x=>x.member_id===p.member_id)||{},who=members.find(x=>x.id===p.member_id)||{};
+    const navy=[11,93,70],gold=[227,168,28];
+    d.setFillColor(...navy);d.rect(0,0,210,38,'F');d.setFillColor(...gold);d.rect(0,38,210,3,'F');
+    const logo=document.querySelector('header img');if(logo){d.setFillColor(255,255,255);d.rect(14,6,26,26,'F');d.addImage(logo.src,'PNG',17,7,20,24)}
+    d.setTextColor(255,255,255);d.setFont('helvetica','bold');d.setFontSize(18);d.text('NDT ECOSYSTEM',46,16);d.setFontSize(9);d.setFont('helvetica','normal');d.text('Training | Digital Learning | Technology | Innovation | Community',46,23);d.text('musasadiqabdullahi98@gmail.com',46,29);d.setTextColor(...navy);d.setFont('helvetica','bold');d.setFontSize(13);d.text('PAYSLIP - '+p.pay_month.slice(0,7),14,48);d.setDrawColor(...gold);d.line(14,280,196,280);d.setFontSize(8);d.setFont('helvetica','normal');d.text('NDT Ecosystem | Confidential payslip',105,286,{align:'center'});
+    let y=53;
+    const line=(label,value,fill)=>{if(fill){d.setFillColor(...fill);d.rect(14,y,182,9,'F')}d.setDrawColor(200,200,210);d.rect(14,y,182,9);d.setTextColor(...(fill===navy?[255,255,255]:[20,20,30]));d.setFont('helvetica',fill?'bold':'normal');d.setFontSize(10);d.text(label,18,y+6);d.text(String(value),192,y+6,{align:'right'});y+=9};
+    line('Employee name',who.full_name||'');line('Employee ID',rec.staff_no||'');line('Position',rec.job_title||who.department||'');line('Payslip number',no);line('Status',p.status+(p.paid_at?' on '+new Date(p.paid_at).toLocaleDateString('en-GB'):''));line('Payment reference',p.payment_ref||'Not yet paid');line('Account',acct.replaceAll('•','*'));
+    y+=6;line('Earnings and deductions','NGN',navy);
+    const n=k=>Number(rec[k]||0)/12,basic=n('basic_salary'),tr=n('transport_allowance'),oth=n('other_allowance')+n('housing_allowance');
+    if(Math.abs(basic+tr+oth-p.gross)<1){line('Basic salary',m(basic));line('Transport allowance',m(tr));line('Other allowances',m(oth))}
+    line('Gross pay',m(p.gross));line('Loan deduction','-'+m(p.loan_deduction));line(p.status==='Paid'?'NET PAY':'NET PAY (not yet paid)','NGN '+m(p.net),gold);
+    y+=10;d.setTextColor(20,20,30);d.setFont('helvetica','normal');d.text('Verification code: '+p.verify_code,14,y);d.text('Confirm this code and payslip number with NDT ECO administration.',14,y+6);
+    y+=28;d.line(14,y,84,y);d.text('Authorised signature',14,y+6);d.text('Sadiq Musa Abdullahi, Founder and CEO',14,y+12);d.line(140,y,196,y);d.text('Date',140,y+6);
+    d.save(no+'.pdf')};
    r.append(badge,slip);
    const btn=(t,fn)=>{const x=el('button',t);x.onclick=fn;r.append(x)};
    if(admin&&p.status==='Draft'){
     btn('Change amount',()=>{const v=prompt('Gross pay for this month (NGN)',p.gross);if(v!==null&&v.trim()!==''&&!isNaN(v))save(sb.from('eco_payroll').update({gross:Number(v),loan_deduction:Math.min(p.loan_deduction,Number(v))}).eq('id',p.id).select().single())});
     btn('Approve',()=>{if(confirm('Approve '+naira(p.net)+' for '+name(p.member_id)+'? The amount will be locked.'))save(sb.from('eco_payroll').update({status:'Approved'}).eq('id',p.id).select().single())});
    }
-   if(admin&&p.status==='Approved')btn('Mark paid',()=>{if(confirm('Have you actually paid '+naira(p.net)+' to '+name(p.member_id)+' ('+acct+')?'))save(sb.rpc('eco_mark_paid',{p_id:p.id}))});
+   if(admin&&p.status==='Approved')btn('Mark paid',()=>{if(confirm('Have you actually paid '+naira(p.net)+' to '+name(p.member_id)+' ('+acct+')?')){const ref=prompt('Enter the bank payment reference');if(ref)save(sb.rpc('eco_mark_paid',{p_id:p.id,p_ref:ref}))}});
    if(admin&&p.status!=='Paid')btn('Delete',()=>{if(confirm('Delete this record?'))save(sb.from('eco_payroll').delete().eq('id',p.id).select().single())});
   }
   if(!q.data.length)row('No payroll yet','');
