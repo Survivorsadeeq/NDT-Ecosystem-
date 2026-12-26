@@ -13,7 +13,7 @@ button,input,select{font:inherit;min-height:46px;padding:10px 14px;border-radius
 input,form select{width:100%}button{cursor:pointer;font-weight:600}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 form{display:grid;gap:10px;margin:0 0 16px;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:16px}form:empty{display:none}
 form button,[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:var(--on)}
-nav{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:16px}nav button{padding:8px 2px;font-size:.9rem}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:16px}nav button{padding:8px 2px;font-size:.9rem}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;margin-bottom:10px;background:var(--card);border:1px solid var(--line);border-left:5px solid var(--brand);border-radius:12px;font-weight:600}
 .row div{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}small{display:block;color:var(--mut);font-weight:400}
 #msg{color:#c0392b;font-weight:600}#msg:empty{display:none}#out{width:100%}[hidden]{display:none!important}
@@ -49,8 +49,8 @@ function row(title,sub,table,item,states){
 }
 async function render(){
  editing=null;
- const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions',Records:'eco_staff_records'}[tab],asked=tab;
- const[m,q]=await Promise.all([sb.from('eco_members').select('*').order('full_name'),tab==='Records'?sb.rpc('eco_directory'):sb.from(table).select('*')]);
+ const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions',Records:'eco_staff_records',Salary:'eco_staff_records'}[tab],asked=tab;
+ const[m,q]=await Promise.all([sb.from('eco_members').select('*').order('full_name'),tab==='Records'||tab==='Salary'?sb.rpc('eco_directory'):sb.from(table).select('*')]);
  if(asked!==tab)return;
  if(m.error||q.error)return say((m.error||q.error).message);
  members=m.data;const admin=me.role==='admin';
@@ -76,6 +76,29 @@ async function render(){
   q.data.forEach(r=>line('td',all.map(([k])=>(money.includes(k)||k==='annual_salary')&&r[k]!=null?Number(r[k]).toLocaleString():r[k])));
   wrap.append(t);$('list').append(wrap);return;
  }
+ if(tab==='Salary'){
+  const rows=q.data.filter(r=>admin||r.member_id===me.id);
+  if(admin){
+   const who=input('member_id','Member',null,[['','Choose who has the loan'],...members.map(m=>[m.id,m.full_name])]);who.required=true;
+   const amt=input('loan_amount','Loan amount (NGN)','number'),src=input('loan_source','Lender',null,[['Company','Company loan'],['Bank','Bank loan']]),pct=input('loan_percent','Deduction, % of basic salary','number'),paid=input('loan_repaid','Amount repaid so far (NGN)','number');
+   for(const i of [amt,pct,paid]){i.min=0;i.step='0.01'}pct.max=100;
+   who.onchange=()=>{const r=q.data.find(x=>x.member_id===who.value)||{};for(const i of [amt,pct,paid])i.value=r[i.name]??0;src.value=r.loan_source||'Company'};
+   f.append(who,amt,src,pct,paid,el('button','Save loan'));
+  }
+  const wrap=el('div'),t=el('table');wrap.style.overflowX='auto';t.style.cssText='border-collapse:collapse;background:var(--card);font-size:.85rem;white-space:nowrap';
+  const line=(tag,cells)=>{const tr=el('tr');cells.forEach(c=>{const d=el(tag,typeof c==='number'?c.toLocaleString(undefined,{maximumFractionDigits:0}):String(c));d.style.cssText='border:1px solid var(--line);padding:8px;text-align:left';tr.append(d)});t.append(tr)};
+  line('th',['Name','Basic / month','Transport','Other allowances','Total / month','Loan','Lender','Rate %','Deduction / month','Tenure (months)','Repaid','Balance','Months left','Take-home']);
+  const sum=Array(5).fill(0);
+  for(const r of [...rows].sort((a,b)=>(b.basic_salary||0)-(a.basic_salary||0))){
+   const n=k=>Number(r[k]||0),basic=n('basic_salary')/12,tr=n('transport_allowance')/12,oth=(n('other_allowance')+n('housing_allowance'))/12,total=basic+tr+oth;
+   const loan=n('loan_amount'),bal=loan-n('loan_repaid'),rate=Math.round(basic*n('loan_percent'))/100,ded=Math.min(rate,bal);
+   const months=x=>!x?0:rate?Math.ceil(x/rate-0.001):'Set rate';
+   line('td',[r.full_name,basic,tr,oth,total,loan,loan?r.loan_source||'':'None',String(n('loan_percent')),ded,months(loan),n('loan_repaid'),bal,months(bal),total-ded]);
+   [total,loan,ded,bal,total-ded].forEach((v,i)=>sum[i]+=v);
+  }
+  if(admin)line('th',['Total','','','',sum[0],sum[1],'','',sum[2],'','',sum[3],'',sum[4]]);
+  wrap.append(t);$('list').append(wrap);return;
+ }
  if(tab==='Team'){
   const t=el('table');t.style.cssText='width:100%;border-collapse:collapse;background:var(--card);font-size:.9rem';
   const line=(tag,cells)=>{const tr=el('tr');cells.forEach(c=>{const d=el(tag,c);d.style.cssText='border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top';tr.append(d)});t.append(tr)};
@@ -99,7 +122,7 @@ async function start(){
  if(!data||!data.active){await sb.auth.signOut();$('login').hidden=false;return say('This account is not an approved NDT ECO member.')}
  me=data;say('');$('app').hidden=false;render();
 }
-for(const t of ['Tasks','Team','Records','KPIs','Divisions']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
+for(const t of ['Tasks','Team','Records','Salary','KPIs','Divisions']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
 $('login').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));if(error)return say(error.message);e.target.reset();start()};
 $('add').onsubmit=async e=>{
  e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
@@ -116,6 +139,7 @@ $('add').onsubmit=async e=>{
   }
   await save(sb.from('eco_staff_records').upsert(rec));
  }
+ else if(tab==='Salary'){const{member_id,...loan}=v;await save(sb.from('eco_staff_records').update(loan).eq('member_id',member_id).select().single())}
  else await save(sb.rpc('eco_add_member',v));
 };
 $('pw').onsubmit=async e=>{
