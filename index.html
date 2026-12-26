@@ -24,6 +24,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:16px}
 <section id="app" hidden><nav id="nav"></nav><form id="add"></form><div id="list"></div><form id="pw"><input name="password" type="password" placeholder="New password (8+ characters)" aria-label="New password" minlength="8" required autocomplete="new-password"><input name="again" type="password" placeholder="Repeat new password" aria-label="Repeat new password" minlength="8" required autocomplete="new-password"><button>Change password</button></form><p><button id="out">Sign out</button></p></section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 <script>
 const sb=supabase.createClient('https://xugdyvnoxlkabyusulyu.supabase.co','sb_publishable_7iL0-1MUeHAE8Kxkiqyufg_pJPR5ylq');
 const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t||'';
@@ -118,21 +119,32 @@ async function render(){
    make.onclick=()=>{if(month.value)save(sb.rpc('eco_create_payroll',{p_month:month.value+'-01'}))};
    $('list').append(month,make);
   }
-  const naira=v=>'₦'+Number(v).toLocaleString();
+  const naira=v=>'₦'+Number(v).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const cards=el('div');cards.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0';
+  const now=$('list').querySelector('input[type=month]')?.value||q.data.map(p=>p.pay_month.slice(0,7)).sort().pop()||'';
+  const mine=q.data.filter(p=>p.pay_month.startsWith(now));
+  const total=st=>mine.filter(p=>!st||p.status===st).reduce((t,p)=>t+Number(p.net),0);
+  for(const [label,st] of [['Total net',''],['Draft','Draft'],['Approved, unpaid','Approved'],['Paid','Paid']]){const c=el('div',naira(total(st)));c.style.cssText='background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;font-weight:700;overflow-wrap:anywhere';c.prepend(el('small',label+(now?' ('+now+')':'')));cards.append(c)}
+  $('list').append(cards);
   for(const p of q.data.sort((a,b)=>b.pay_month.localeCompare(a.pay_month))){
-   const b=bank.data.find(x=>x.member_id===p.member_id),acct=b?b.bank_name+' '+b.account_number+' ('+b.account_name+')':'No bank details';
-   const info='Gross '+naira(p.gross)+', loan '+naira(p.loan_deduction)+', net '+naira(p.net)+'. '+p.status+'. '+acct;
-   row(name(p.member_id)+', '+p.pay_month.slice(0,7),info);
-   const r=$('list').lastChild,slip=el('button','Payslip');
-   slip.onclick=()=>{const w=window.open('','_blank');if(!w)return say('Allow pop-ups to open the payslip.');for(const [tag,t] of [['h2','NDT ECO Payslip'],['p',name(p.member_id)],['p','Month: '+p.pay_month.slice(0,7)],['p','Gross: '+naira(p.gross)],['p','Loan deduction: '+naira(p.loan_deduction)],['p','Net pay: '+naira(p.net)],['p','Status: '+p.status+(p.paid_at?' on '+new Date(p.paid_at).toLocaleDateString():'')]]){const e=w.document.createElement(tag);e.textContent=t;w.document.body.append(e)}w.print()};
-   r.append(slip);
+   const b=bank.data.find(x=>x.member_id===p.member_id),acct=b?b.bank_name+' ••••••'+b.account_number.slice(-4):'No bank details';
+   row(name(p.member_id)+', '+p.pay_month.slice(0,7),'Gross '+naira(p.gross)+' · Loan '+naira(p.loan_deduction)+' · Net '+naira(p.net)+' · '+acct);
+   const r=$('list').lastChild,badge=el('b',p.status),slip=el('button','PDF payslip');
+   badge.style.color={Draft:'#b7791f',Approved:'#2b6cb0',Paid:'#2f855a'}[p.status];
+   slip.onclick=()=>{
+    if(!window.jspdf)return say('PDF tool did not load. Check your connection and refresh.');
+    const d=new window.jspdf.jsPDF(),m=v=>naira(v).replace('₦','NGN ');
+    d.setFontSize(18);d.text('NDT ECO Payslip',20,20);d.setFontSize(12);
+    [name(p.member_id),'Month: '+p.pay_month.slice(0,7),'Gross pay: '+m(p.gross),'Loan deduction: '+m(p.loan_deduction),'Net pay: '+m(p.net),'Status: '+p.status+(p.paid_at?' on '+new Date(p.paid_at).toLocaleDateString('en-GB'):''),'Account: '+acct.replaceAll('•','*')].forEach((t,i)=>d.text(t,20,36+i*9));
+    d.save('payslip-'+p.pay_month.slice(0,7)+'-'+name(p.member_id).replace(/\s+/g,'-')+'.pdf')};
+   r.append(badge,slip);
+   const btn=(t,fn)=>{const x=el('button',t);x.onclick=fn;r.append(x)};
    if(admin&&p.status==='Draft'){
-    const edit=el('button','Change amount'),paid=el('button','Mark paid'),del=el('button','Delete');
-    edit.onclick=()=>{const v=prompt('Gross pay for this month (NGN)',p.gross);if(v!==null&&v.trim()!==''&&!isNaN(v))save(sb.from('eco_payroll').update({gross:Number(v),loan_deduction:Math.min(p.loan_deduction,Number(v))}).eq('id',p.id).select().single())};
-    paid.onclick=()=>{if(confirm('Have you actually paid '+naira(p.net)+' to '+name(p.member_id)+'?'))save(sb.rpc('eco_mark_paid',{p_id:p.id}))};
-    del.onclick=()=>{if(confirm('Delete this draft?'))save(sb.from('eco_payroll').delete().eq('id',p.id).select().single())};
-    r.append(edit,paid,del);
+    btn('Change amount',()=>{const v=prompt('Gross pay for this month (NGN)',p.gross);if(v!==null&&v.trim()!==''&&!isNaN(v))save(sb.from('eco_payroll').update({gross:Number(v),loan_deduction:Math.min(p.loan_deduction,Number(v))}).eq('id',p.id).select().single())});
+    btn('Approve',()=>{if(confirm('Approve '+naira(p.net)+' for '+name(p.member_id)+'? The amount will be locked.'))save(sb.from('eco_payroll').update({status:'Approved'}).eq('id',p.id).select().single())});
    }
+   if(admin&&p.status==='Approved')btn('Mark paid',()=>{if(confirm('Have you actually paid '+naira(p.net)+' to '+name(p.member_id)+' ('+acct+')?'))save(sb.rpc('eco_mark_paid',{p_id:p.id}))});
+   if(admin&&p.status!=='Paid')btn('Delete',()=>{if(confirm('Delete this record?'))save(sb.from('eco_payroll').delete().eq('id',p.id).select().single())});
   }
   if(!q.data.length)row('No payroll yet','');
   return;
