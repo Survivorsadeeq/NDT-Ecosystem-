@@ -49,7 +49,7 @@ function row(title,sub,table,item,states){
 }
 async function render(){
  editing=null;
- const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions',Records:'eco_staff_records',Salary:'eco_staff_records',Signed:'eco_acceptances',Messages:'eco_divisions'}[tab],asked=tab;
+ const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions',Records:'eco_staff_records',Salary:'eco_staff_records',Signed:'eco_acceptances',Messages:'eco_divisions',Payroll:'eco_payroll'}[tab],asked=tab;
  const[m,q]=await Promise.all([sb.from('eco_members').select('*').order('full_name'),tab==='Records'||tab==='Salary'?sb.rpc('eco_directory'):sb.from(table).select('*')]);
  if(asked!==tab)return;
  if(m.error||q.error)return say((m.error||q.error).message);
@@ -105,6 +105,38 @@ async function render(){
   const text=el('textarea');text.name='message';text.required=true;text.maxLength=480;text.rows=5;text.placeholder='Write your message';text.setAttribute('aria-label','Message');text.style.cssText='width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)';
   f.append(who,text,el('button','Send SMS'));return;
  }
+ if(tab==='Payroll'){
+  const bank=await sb.from('eco_bank').select('*');if(asked!==tab)return;
+  if(bank.error)return say(bank.error.message);
+  const name=id=>members.find(x=>x.id===id)?.full_name||'';
+  if(admin){
+   const who=input('member_id','Member',null,[['','Save bank details for…'],...members.map(x=>[x.id,x.full_name])]);who.required=true;
+   const bn=input('bank_name','Bank name'),no=input('account_number','Account number (10 digits)'),an=input('account_name','Account name');no.pattern='[0-9]{10}';no.inputMode='numeric';
+   who.onchange=()=>{const b=bank.data.find(x=>x.member_id===who.value)||{};for(const i of [bn,no,an])i.value=b[i.name]||''};
+   f.append(who,bn,no,an,el('button','Save bank details'));
+   const month=input('month','Payroll month','month'),make=el('button','Create payroll for month');month.value=new Date().toISOString().slice(0,7);
+   make.onclick=()=>{if(month.value)save(sb.rpc('eco_create_payroll',{p_month:month.value+'-01'}))};
+   $('list').append(month,make);
+  }
+  const naira=v=>'₦'+Number(v).toLocaleString();
+  for(const p of q.data.sort((a,b)=>b.pay_month.localeCompare(a.pay_month))){
+   const b=bank.data.find(x=>x.member_id===p.member_id),acct=b?b.bank_name+' '+b.account_number+' ('+b.account_name+')':'No bank details';
+   const info='Gross '+naira(p.gross)+', loan '+naira(p.loan_deduction)+', net '+naira(p.net)+'. '+p.status+'. '+acct;
+   row(name(p.member_id)+', '+p.pay_month.slice(0,7),info);
+   const r=$('list').lastChild,slip=el('button','Payslip');
+   slip.onclick=()=>{const w=window.open('','_blank');if(!w)return say('Allow pop-ups to open the payslip.');for(const [tag,t] of [['h2','NDT ECO Payslip'],['p',name(p.member_id)],['p','Month: '+p.pay_month.slice(0,7)],['p','Gross: '+naira(p.gross)],['p','Loan deduction: '+naira(p.loan_deduction)],['p','Net pay: '+naira(p.net)],['p','Status: '+p.status+(p.paid_at?' on '+new Date(p.paid_at).toLocaleDateString():'')]]){const e=w.document.createElement(tag);e.textContent=t;w.document.body.append(e)}w.print()};
+   r.append(slip);
+   if(admin&&p.status==='Draft'){
+    const edit=el('button','Change amount'),paid=el('button','Mark paid'),del=el('button','Delete');
+    edit.onclick=()=>{const v=prompt('Gross pay for this month (NGN)',p.gross);if(v!==null&&v.trim()!==''&&!isNaN(v))save(sb.from('eco_payroll').update({gross:Number(v),loan_deduction:Math.min(p.loan_deduction,Number(v))}).eq('id',p.id).select().single())};
+    paid.onclick=()=>{if(confirm('Have you actually paid '+naira(p.net)+' to '+name(p.member_id)+'?'))save(sb.rpc('eco_mark_paid',{p_id:p.id}))};
+    del.onclick=()=>{if(confirm('Delete this draft?'))save(sb.from('eco_payroll').delete().eq('id',p.id).select().single())};
+    r.append(edit,paid,del);
+   }
+  }
+  if(!q.data.length)row('No payroll yet','');
+  return;
+ }
  if(tab==='Team'){
   const t=el('table');t.style.cssText='width:100%;border-collapse:collapse;background:var(--card);font-size:.9rem';
   const line=(tag,cells)=>{const tr=el('tr');cells.forEach(c=>{const d=el(tag,c);d.style.cssText='border:1px solid var(--line);padding:8px;text-align:left;vertical-align:top';tr.append(d)});t.append(tr)};
@@ -129,7 +161,7 @@ async function start(){
  if(!data||!data.active){await sb.auth.signOut();$('login').hidden=false;return say('This account is not an approved NDT ECO member.')}
  me=data;say('');$('app').hidden=false;render();
 }
-for(const t of ['Tasks','Team','Records','Salary','KPIs','Divisions','Signed','Messages']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
+for(const t of ['Tasks','Team','Records','Salary','KPIs','Divisions','Signed','Messages','Payroll']){const b=el('button',t);b.onclick=()=>{tab=t;say('');render()};$('nav').append(b)}
 $('login').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword((v=>{v.email=v.email.trim();if(!v.email.includes('@'))v.email=v.email.replace(/\D/g,'').replace(/^234/,'0')+'@ndteco.invalid';return v})(Object.fromEntries(new FormData(e.target))));if(error)return say(error.message);e.target.reset();start()};
 $('add').onsubmit=async e=>{
  e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
@@ -153,6 +185,7 @@ $('add').onsubmit=async e=>{
   if(error){const d=await error.context?.json?.().catch(()=>null);return say(d?.error||error.message)}
   e.target.reset();say('Queued for '+data.sent+' recipient(s).');
  }
+ else if(tab==='Payroll')await save(sb.from('eco_bank').upsert(v));
  else await save(sb.rpc('eco_add_member',v));
 };
 $('pw').onsubmit=async e=>{
