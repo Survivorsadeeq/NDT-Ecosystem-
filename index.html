@@ -29,7 +29,7 @@ const sb=supabase.createClient('https://xugdyvnoxlkabyusulyu.supabase.co','sb_pu
 const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t||'';
 const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
 const depts=['Founder / CEO','Executive Management','Education and Training','Technology and Software','Research and Innovation','Finance and Administration','Marketing and Communications','Partnerships and Business'];
-let me=null,members=[],tab='Tasks';
+let editing=null,me=null,members=[],tab='Tasks';
 function input(name,label,type,options){
  const i=el(options?'select':'input');i.name=name;i.setAttribute('aria-label',label);
  if(options)options.forEach(([v,t])=>{const o=el('option',t);o.value=v;i.append(o)});else{i.placeholder=label;i.type=type||'text';i.required=type!=='date'}
@@ -39,9 +39,16 @@ async function save(query){const{error}=await query;say(error&&error.message);aw
 function row(title,sub,table,item,states){
  const r=el('div'),d=el('div',title);r.className='row';d.append(el('small',sub));r.append(d);
  if(states){const s=input('status','Status',null,states.map(x=>[x,x]));s.value=item.status;s.onchange=()=>save(sb.from(table).update({status:s.value}).eq('id',item.id).select().single());r.append(s)}
+ if(table==='eco_tasks'&&me.role==='admin'){
+  const ed=el('button','Edit'),del=el('button','Delete');
+  ed.onclick=()=>{const f=$('add');editing=item.id;for(const k of ['title','assigned_to','due_date'])f.elements[k].value=item[k]??'';f.querySelector('button').textContent='Save changes';f.scrollIntoView()};
+  del.onclick=()=>{if(confirm('Delete "'+item.title+'"?'))save(sb.from(table).delete().eq('id',item.id).select().single())};
+  r.append(ed,del);
+ }
  $('list').append(r);
 }
 async function render(){
+ editing=null;
  const table={Tasks:'eco_tasks',Team:'eco_members',KPIs:'eco_kpis',Divisions:'eco_divisions',Records:'eco_staff_records'}[tab],asked=tab;
  const[m,q]=await Promise.all([sb.from('eco_members').select('*').order('full_name'),sb.from(table).select('*')]);
  if(asked!==tab)return;
@@ -94,7 +101,7 @@ for(const t of ['Tasks','Team','Records','KPIs','Divisions']){const b=el('button
 $('login').onsubmit=async e=>{e.preventDefault();const{error}=await sb.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));if(error)return say(error.message);e.target.reset();start()};
 $('add').onsubmit=async e=>{
  e.preventDefault();const v=Object.fromEntries(new FormData(e.target));
- if(tab==='Tasks'){v.due_date=v.due_date||null;await save(sb.from('eco_tasks').insert(v))}
+ if(tab==='Tasks'){v.due_date=v.due_date||null;await save(editing?sb.from('eco_tasks').update(v).eq('id',editing).select().single():sb.from('eco_tasks').insert(v))}
  else if(tab==='Records'){
   for(const k in v)if(v[k]==='')v[k]=null;
   await save(sb.from('eco_staff_records').upsert(v));
