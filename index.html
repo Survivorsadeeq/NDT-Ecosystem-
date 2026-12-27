@@ -25,6 +25,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:16px}
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
 <script>
 const sb=supabase.createClient('https://xugdyvnoxlkabyusulyu.supabase.co','sb_publishable_7iL0-1MUeHAE8Kxkiqyufg_pJPR5ylq');
 const $=id=>document.getElementById(id),say=t=>$('msg').textContent=t||'';
@@ -75,7 +76,24 @@ async function render(){
   const line=(tag,cells)=>{const tr=el('tr');cells.forEach(c=>{const d=el(tag,String(c??''));d.style.cssText='border:1px solid var(--line);padding:8px;text-align:left';tr.append(d)});t.append(tr)};
   line('th',all.map(c=>c[1]));
   q.data.forEach(r=>line('td',all.map(([k])=>(money.includes(k)||k==='annual_salary')&&r[k]!=null?Number(r[k]).toLocaleString():r[k])));
-  wrap.append(t);$('list').append(wrap);return;
+  wrap.append(t);
+  if(admin){const x=el('button','Download staff PDF');x.style.marginBottom='10px';x.onclick=()=>{
+   if(!window.jspdf)return say('PDF tool did not load. Refresh and try again.');
+   const d=new window.jspdf.jsPDF('landscape'),logo=document.querySelector('header img');
+   if(!d.autoTable)return say('PDF table tool did not load. Refresh and try again.');
+   const head=()=>{d.setFillColor(11,93,70);d.rect(0,0,297,34,'F');d.setFillColor(227,168,28);d.rect(0,34,297,3,'F');if(logo){d.setFillColor(255,255,255);d.rect(14,4,26,26,'F');d.addImage(logo.src,'PNG',17,5,20,24)}d.setTextColor(255,255,255);d.setFont('helvetica','bold');d.setFontSize(18);d.text('NDT ECOSYSTEM',46,14);d.setFont('helvetica','normal');d.setFontSize(9);d.text('Training | Digital Learning | Technology | Innovation | Community',46,21);d.text('musasadiqabdullahi98@gmail.com',46,27);d.setTextColor(11,93,70);d.setFont('helvetica','bold');d.setFontSize(12);d.text('STAFF REGISTER - '+new Date().toLocaleDateString('en-GB'),14,45);d.setDrawColor(227,168,28);d.line(14,196,283,196);d.setTextColor(80,80,80);d.setFont('helvetica','normal');d.setFontSize(8);d.text('NDT Ecosystem | Confidential staff record | Salaries are targets, not guaranteed',148,202,{align:'center'})};
+   const money=v=>v==null?'-':Number(v).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2});
+   const per=(r,...k)=>k.reduce((t,x)=>t+Number(r[x]||0),0)/12;
+   const rows=q.data.map(r=>[per(r,'basic_salary'),per(r,'transport_allowance'),per(r,'other_allowance','housing_allowance'),per(r,'annual_salary'),Number(r.annual_salary||0)]);
+   const sum=rows.reduce((t,x)=>t.map((v,i)=>v+x[i]),[0,0,0,0,0]);
+   d.autoTable({startY:49,margin:{top:49,left:14,right:14,bottom:18},theme:'grid',didDrawPage:head,showFoot:'lastPage',headStyles:{fillColor:[11,93,70]},footStyles:{fillColor:[227,168,28],textColor:[20,20,30]},styles:{fontSize:7},
+    head:[['S/N','Staff ID','Name','Position','Department','Phone','Basic / month','Transport','Other allow.','Total / month','Total / year']],
+    body:q.data.map((r,n)=>[n+1,r.staff_no,r.full_name,r.job_title,r.department,r.phone].map(v=>v||'-').concat(rows[n].map(money))),
+    foot:[['','','TOTAL ('+q.data.length+' staff)','','',''].concat(sum.map(money))]});
+   let y=d.lastAutoTable.finalY+16;if(y>185){d.addPage();head();y=60}
+   d.setTextColor(20,20,30);d.setFontSize(9);d.text('Authorised signature: ______________________   Sadiq Musa Abdullahi, Founder and CEO   Date: ____________',14,y);
+   d.save('NDT-ECO-staff.pdf')};$('list').append(x)}
+  $('list').append(wrap);return;
  }
  if(tab==='Salary'){
   const rows=q.data.filter(r=>admin||r.member_id===me.id);
