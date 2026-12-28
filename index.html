@@ -144,9 +144,22 @@ async function render(){
   const total=st=>mine.filter(p=>!st||p.status===st).reduce((t,p)=>t+Number(p.net),0);
   for(const [label,st] of [['Total net',''],['Draft','Draft'],['Approved, unpaid','Approved'],['Paid','Paid']]){const c=el('div',naira(total(st)));c.style.cssText='background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;font-weight:700;overflow-wrap:anywhere';c.prepend(el('small',label+(now?' ('+now+')':'')));cards.append(c)}
   $('list').append(cards);
+  if(admin){
+   const x=el('button','Download selected month for Excel');x.style.marginBottom='10px';
+   x.onclick=()=>{
+    const now=$('list').querySelector('input[type=month]').value,mine=q.data.filter(p=>now&&p.pay_month.startsWith(now));
+    if(!mine.length)return say('No payroll for that month yet.');
+    const cell=v=>{let t=String(v??'');if(typeof v!=='number'&&/^[=+\-@]/.test(t))t="'"+t;return '"'+t.replaceAll('"','""')+'"'};
+    const rows=[['Staff ID','Name','Month','Gross','PAYE','Pension (staff)','Loan','Net','Pension (employer)','Status','Bank','Account number','Account name']];
+    for(const p of mine){const b=bank.data.find(y=>y.member_id===p.member_id)||{},rec=staff.data?.find(y=>y.member_id===p.member_id)||{};
+     rows.push([rec.staff_no,name(p.member_id),now,Number(p.gross),Number(p.paye||0),Number(p.pension_employee||0),Number(p.loan_deduction),Number(p.net),Number(p.pension_employer||0),p.status,b.bank_name,b.account_number?'="'+b.account_number+'"':'',b.account_name].map((v,i)=>i===11&&v?'"'+v.replaceAll('"','""')+'"':cell(v)))}
+    const lines=rows.map((r,n)=>n?r.join(','):r.map(cell).join(',')).join('\r\n');
+    const a=el('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines],{type:'text/csv'}));a.download='NDT-payroll-'+now+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+   $('list').append(x);
+  }
   for(const p of q.data.sort((a,b)=>b.pay_month.localeCompare(a.pay_month))){
    const b=bank.data.find(x=>x.member_id===p.member_id),acct=b?b.bank_name+' ••••••'+b.account_number.slice(-4):'No bank details';
-   row(name(p.member_id)+', '+p.pay_month.slice(0,7),'Gross '+naira(p.gross)+' · Loan '+naira(p.loan_deduction)+' · Net '+naira(p.net)+' · '+acct);
+   row(name(p.member_id)+', '+p.pay_month.slice(0,7),'Gross '+naira(p.gross)+' · PAYE '+naira(p.paye||0)+' · Pension '+naira(p.pension_employee||0)+' · Loan '+naira(p.loan_deduction)+' · Net '+naira(p.net)+' · '+acct);
    const r=$('list').lastChild,badge=el('b',p.status),slip=el('button','PDF payslip');
    badge.style.color={Draft:'#b7791f',Approved:'#2b6cb0',Paid:'#2f855a'}[p.status];
    const no='NDT-PS-'+p.pay_month.slice(0,7).replace('-','')+'-'+String(p.id).padStart(4,'0');
@@ -164,7 +177,7 @@ async function render(){
     y+=6;line('Earnings and deductions','NGN',navy);
     const n=k=>Number(rec[k]||0)/12,basic=n('basic_salary'),tr=n('transport_allowance'),oth=n('other_allowance')+n('housing_allowance');
     if(Math.abs(basic+tr+oth-p.gross)<1){line('Basic salary',m(basic));line('Transport allowance',m(tr));line('Other allowances',m(oth))}
-    line('Gross pay',m(p.gross));line('Loan deduction','-'+m(p.loan_deduction));line(p.status==='Paid'?'NET PAY':'NET PAY (not yet paid)','NGN '+m(p.net),gold);
+    line('Gross pay',m(p.gross));line('PAYE tax','-'+m(p.paye||0));line('Pension (employee 8%)','-'+m(p.pension_employee||0));line('Loan deduction','-'+m(p.loan_deduction));line(p.status==='Paid'?'NET PAY':'NET PAY (not yet paid)','NGN '+m(p.net),gold);
     y+=10;d.setTextColor(20,20,30);d.setFont('helvetica','normal');d.text('Verification code: '+p.verify_code,14,y);d.text('Confirm this code and payslip number with NDT ECO administration.',14,y+6);
     y+=28;d.line(14,y,84,y);d.text('Authorised signature',14,y+6);d.text('Sadiq Musa Abdullahi, Founder and CEO',14,y+12);d.line(140,y,196,y);d.text('Date',140,y+6);
     d.save(no+'.pdf')};
